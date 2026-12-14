@@ -30,6 +30,32 @@
 
 ---
 
+## 👓 Haryanvi Jarvis edition (Ray-Ban Meta Gen 3 ready)
+
+This fork is the exact setup from the [@ezsnippet](https://instagram.com/ezsnippet) "if Iron Man was JAAT" reel. It works on **Ray-Ban Meta Gen 3** out of the box. All credit for VisionClaude goes to [@mrdulasolutions](https://github.com/mrdulasolutions/visionclaude) (MIT).
+
+**What's different from the original:**
+- **Gen 3 support:** Meta Wearables SDK updated to 1.1.1 and `RayBanManager` moved to the new stream API (the original repo shows "no eligible device" on Gen 3).
+- **Wake word "Jarvis":** only speech with "Jarvis" goes to Claude. Say "Jarvis" alone and the next sentence counts (10 s window).
+- **Glasses mic fix:** waits for the Bluetooth mic route and retries instead of failing with "Audio input not ready".
+- **Haryanvi personality:** `CLAUDE.md` makes Jarvis reply in short desi Haryanvi lines, with ElevenLabs audio tags.
+- **Indian English speech recognition** (`en-IN`) and a quicker pause threshold (0.9 s).
+- **Voice hot-swap:** change `ELEVENLABS_VOICE_ID` / `ELEVENLABS_MODEL_ID` in the channel `.env` without restarting.
+- **`jarvis.sh`:** starts Claude Code with only the glasses channel loaded, for faster replies.
+
+**Setup in 7 steps:**
+1. Clone this repo.
+2. On the Mac, install Xcode and add your Apple ID (free).
+3. Connect your iPhone by cable, then turn on Settings → Privacy & Security → Developer Mode.
+4. Make an account at wearables.developer.meta.com, then go to Settings → Members → Verify identity.
+5. In the Meta AI app, go to Settings → App Info and tap the version 5 times to turn on Developer Mode.
+6. Run `./setup.sh`, then `./jarvis.sh`. In the app, enter your Mac's IP and the channel token.
+7. For the voice, pick ElevenLabs "Prayan, Energetic Haryanvi Friend" with model Eleven v4 Turbo.
+
+Then put the glasses on and say: **"Jarvis, yo ke se?"** 😎
+
+---
+
 **VisionClaude** turns your iPhone or Meta Ray-Ban Smart Glasses into Claude's eyes and ears. Your phone connects directly to your Claude Code session — speak naturally, and Claude sees what you see, responds with voice, and uses ALL your MCP tools and skills.
 
 ```

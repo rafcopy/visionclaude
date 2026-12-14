@@ -129,10 +129,10 @@ class SpeechManager: NSObject, ObservableObject {
     @Published var isSpeaking: Bool = false
 
     // STT
-    private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-IN"))
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
-    private let audioEngine = AVAudioEngine()
+    private var audioEngine = AVAudioEngine()
 
     // TTS — ElevenLabs (direct REST, no package)
     private var elevenLabsClient: ElevenLabsTTSClient?
@@ -143,7 +143,7 @@ class SpeechManager: NSObject, ObservableObject {
 
     // Pause detection
     private var silenceTimer: Timer?
-    private var pauseThreshold: TimeInterval = 1.5
+    private var pauseThreshold: TimeInterval = 0.9
     var onSpeechPause: ((String) -> Void)?
     var onSpeechFinished: (() -> Void)?
 
@@ -197,8 +197,8 @@ class SpeechManager: NSObject, ObservableObject {
         // Reconfigure audio session for recording
         try? AudioSessionManager.shared.configureForVoiceChat()
 
-        // Reset audio engine to pick up current route (iPhone mic vs Bluetooth)
-        audioEngine.reset()
+        // Fresh engine so the input node picks up the current route (iPhone mic vs glasses HFP)
+        audioEngine = AVAudioEngine()
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
@@ -213,7 +213,15 @@ class SpeechManager: NSObject, ObservableObject {
         let inputNode = audioEngine.inputNode
         // Use the node's ACTUAL output format — this adapts to whatever
         // audio route is active (iPhone mic = 48kHz, Bluetooth HFP = 16kHz)
-        let recordingFormat = inputNode.outputFormat(forBus: 0)
+        var recordingFormat = inputNode.outputFormat(forBus: 0)
+        // Bluetooth route changes take a moment: wait up to ~1 s for a real format
+        var tries = 0
+        while (recordingFormat.channelCount == 0 || recordingFormat.sampleRate == 0) && tries < 10 {
+            Thread.sleep(forTimeInterval: 0.1)
+            audioEngine = AVAudioEngine()
+            recordingFormat = audioEngine.inputNode.outputFormat(forBus: 0)
+            tries += 1
+        }
 
         // Guard against zero-channel format (happens during route transitions)
         guard recordingFormat.channelCount > 0, recordingFormat.sampleRate > 0 else {
@@ -221,7 +229,7 @@ class SpeechManager: NSObject, ObservableObject {
                          userInfo: [NSLocalizedDescriptionKey: "Audio input not ready — try again"])
         }
 
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: recordingFormat) { [weak self] buffer, _ in
+        audioEngine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: recordingFormat) { [weak self] buffer, _ in
             self?.recognitionRequest?.append(buffer)
         }
 

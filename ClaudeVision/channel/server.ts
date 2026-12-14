@@ -109,11 +109,26 @@ function log(msg: string) {
 }
 
 // ── ElevenLabs TTS ──────────────────────────────────────────────────────────
+// Voice is re-read from the .env file on every reply, so it can change without a restart
+function currentModel(): string {
+  try {
+    const m = readFileSync(ENV_FILE, 'utf8').match(/^ELEVENLABS_MODEL_ID=(.+)$/m)
+    if (m) return m[1].trim()
+  } catch {}
+  return ELEVENLABS_MODEL
+}
+function currentVoice(): string {
+  try {
+    const m = readFileSync(ENV_FILE, 'utf8').match(/^ELEVENLABS_VOICE_ID=(.+)$/m)
+    if (m) return m[1].trim()
+  } catch {}
+  return ELEVENLABS_VOICE
+}
 async function generateTTS(text: string): Promise<string | undefined> {
   if (!ELEVENLABS_KEY) return undefined
   try {
     const resp = await fetch(
-      `https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICE}`,
+      `https://api.elevenlabs.io/v1/text-to-speech/${currentVoice()}`,
       {
         method: 'POST',
         headers: {
@@ -122,7 +137,7 @@ async function generateTTS(text: string): Promise<string | undefined> {
         },
         body: JSON.stringify({
           text: text.slice(0, 2000),
-          model_id: ELEVENLABS_MODEL,
+          model_id: currentModel(),
           voice_settings: { stability: 0.5, similarity_boost: 0.75 },
         }),
       }

@@ -1,3 +1,4 @@
+import AudioToolbox
 import Foundation
 import Combine
 import UIKit
@@ -293,8 +294,18 @@ class SessionViewModel: ObservableObject {
             state = .listening
             errorMessage = nil
         } catch {
+            // Retry a few times: the glasses mic route can take a second to settle
+            listenRetries += 1
+            if listenRetries <= 3 {
+                print("[Session] Mic not ready, retry \(listenRetries)")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.startListening() }
+                return
+            }
+            listenRetries = 0
             errorMessage = "Mic: \(error.localizedDescription)"
+            return
         }
+        listenRetries = 0
     }
 
     private func setupBindings() {
@@ -304,7 +315,26 @@ class SessionViewModel: ObservableObject {
 
         speechManager.onSpeechPause = { [weak self] text in
             Task { @MainActor in
-                await self?.handleUserSpeech(text)
+                guard let self else { return }
+                // Wake word: only speech that contains "Jarvis" goes to Claude.
+                // "Jarvis" alone arms the next sentence (10 s window).
+                if let question = self.extractAfterWakeWord(text) {
+                    if question.isEmpty {
+                        self.wakeArmedUntil = Date().addingTimeInterval(10)
+                        AudioServicesPlaySystemSound(1113)
+                        self.startListening()
+                    } else {
+                        self.wakeArmedUntil = .distantPast
+                        AudioServicesPlaySystemSound(1113)
+                        await self.handleUserSpeech(question)
+                    }
+                } else if Date() < self.wakeArmedUntil {
+                    self.wakeArmedUntil = .distantPast
+                    await self.handleUserSpeech(text)
+                } else {
+                    print("[Wake] ignored: \(text.prefix(60))")
+                    self.startListening()
+                }
             }
         }
 
@@ -317,6 +347,24 @@ class SessionViewModel: ObservableObject {
                 self?.state = .idle
             }
             .store(in: &cancellables)
+    }
+
+    // MARK: - Wake word
+
+    private var wakeArmedUntil: Date = .distantPast
+    private var listenRetries = 0
+    private static let wakeWords = ["jarvis", "jarvish", "jervis", "jarves", "jarwis", "javis", "जार्विस"]
+
+    /// Returns the words after the wake word, "" if only the wake word was said, nil if no wake word.
+    func extractAfterWakeWord(_ text: String) -> String? {
+        let lower = text.lowercased()
+        for w in Self.wakeWords {
+            if let r = lower.range(of: w) {
+                let after = text[r.upperBound...]
+                return after.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters))
+            }
+        }
+        return nil
     }
 
     // MARK: - Send Message
